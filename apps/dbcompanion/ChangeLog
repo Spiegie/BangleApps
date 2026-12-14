@@ -1,2 +1,8 @@
 0.01: Initial version: parses DB Navigator notifications into a persistent
 journey state (train, platform, delay, cancellation) and displays it.
+0.02: Transfer view: arrival (time and platform) on the left, departure on the
+right, computed transfer time ("Umstiegszeit"), labeled delay ("Verspätung") in
+green/yellow/red. Platform shown inline next to "Gleis". Parser rewritten with
+manual string scanning: Espruino's regex engine and indexOf behave differently
+than standard JS (no {m,n}/?/\b/(?:...), end-of-string prefix matches in
+indexOf), which the 0.01 regexes never survived on-device.

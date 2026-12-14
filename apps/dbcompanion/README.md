@@ -9,10 +9,15 @@ written by: [Spiegie](https://github.com/Spiegie)
 
 - Notifications of the DB Navigator Android app are parsed on the watch and
   the journey state is stored persistently: train (e.g. "ICE 502"),
-  platform ("Gleis"), delay ("+5 Min") and cancellation ("fällt aus").
-- The middle of the screen shows the platform, the currently most important
-  bit of information. The line below shows the delay - green when the train
-  is on time, yellow when delayed, red "FÄLLT AUS" when it is cancelled.
+  arrival and departure times, platforms ("Gleis"), delay ("Verspätung")
+  and cancellation ("fällt aus").
+- The screen shows two columns: arrival ("Ankunft", time and platform) on
+  the left, departure ("Abfahrt", time and platform) on the right. When
+  both times are known, the computed transfer time ("Umstiegszeit") is
+  shown between them.
+- The delay line below is green ("pünktlich") when the train is on time,
+  yellow ("Verspätung +N Min") when delayed, red "FÄLLT AUS" when it is
+  cancelled.
 - "Stand" shows when the last update arrived. Updates older than 12 hours
   are marked "(alt)".
 - Deleting the notifications on the phone does not change the stored state.
@@ -33,6 +38,10 @@ written by: [Spiegie](https://github.com/Spiegie)
   tracked; there is no initial state and no way to request updates from the
   watch. Parsing is heuristic and may break when DB Navigator changes its
   notification texts.
+- The parser avoids regular expressions: Espruino's regex engine supports
+  neither {m,n} quantifiers, ?, \b nor (?:...), and its indexOf() reports
+  matches at the end of a string when only the first characters of the
+  search word are available. Everything is scanned manually instead.
 - The notification sources are matched case-insensitively against
   "DB Navigator" and "Deutsche Bahn".
 - Planned: trip search in the App Loader and live queries via
