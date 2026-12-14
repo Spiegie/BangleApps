@@ -6,3 +6,11 @@ green/yellow/red. Platform shown inline next to "Gleis". Parser rewritten with
 manual string scanning: Espruino's regex engine and indexOf behave differently
 than standard JS (no {m,n}/?/\b/(?:...), end-of-string prefix matches in
 indexOf), which the 0.01 regexes never survived on-device.
+0.03: Boot stability hardening: the message handler is wrapped so no parse
+error can ever escape into the event loop, the keyword scan is guaranteed to
+terminate even with the firmware's end-of-string indexOf quirk, and the boot
+file keeps a minimal, non-throwing top level. Verified in the emulator with a
+real boot (bootupdate regenerates .boot0): memory flat over a 20-message
+stress, malformed messages (null, numbers, 10KB bodies) produce no uncaught
+errors, and a deliberately crashing boot file leaves the watch usable and
+recoverable.

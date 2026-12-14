@@ -42,6 +42,12 @@ written by: [Spiegie](https://github.com/Spiegie)
   neither {m,n} quantifiers, ?, \b nor (?:...), and its indexOf() reports
   matches at the end of a string when only the first characters of the
   search word are available. Everything is scanned manually instead.
+- The boot file is designed to be unbrickable: at startup it only defines
+  functions and registers one message handler (no I/O, so nothing can
+  throw during boot), the handler itself is wrapped in try/catch, and the
+  keyword scan is guaranteed to terminate. Even in the worst case, the
+  watch boots without running any storage code when the button is held
+  during boot, so a bad app can always be removed via the App Loader.
 - The notification sources are matched case-insensitively against
   "DB Navigator" and "Deutsche Bahn".
 - Planned: trip search in the App Loader and live queries via

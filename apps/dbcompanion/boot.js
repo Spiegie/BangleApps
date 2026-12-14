@@ -34,14 +34,17 @@
     return j > i ? [s.slice(i, j), j] : null;
   }
 
-  // first occurrence of any word, required to stand between non-letters
+  // first occurrence of any word, required to stand between non-letters.
+  // The loop is guaranteed to terminate even on a misbehaving indexOf():
+  // every iteration requires p >= from and then sets from = p + 1, so
+  // the scan position strictly increases and is bounded by the text length.
   function findWord(s, words) {
     let best = null;
     for (let w = 0; w < words.length; w++) {
       let from = 0;
       for (;;) {
         const p = s.indexOf(words[w], from);
-        if (p < 0 || from > s.length) break;
+        if (p < 0 || p < from) break;
         const before = p > 0 ? s[p - 1] : " ";
         const after = s[p + words[w].length] || " ";
         if (!isLetter(before) && !isLetter(after)) {
@@ -131,46 +134,52 @@
   }
 
   Bangle.on("message", (type, msg) => {
-    // a notification deleted on the phone must not touch the stored state
-    if (!msg || msg.t === "remove") return;
-    if (!msg.src || !SRC_RE.test(msg.src)) return;
-    // trailing sentinel: Espruino's indexOf matches a keyword at the very
-    // end of the string when only the first characters are available, so a
-    // keyword prefix as the last word would otherwise phantom-match
-    const text = (msg.title || "") + " " + (msg.subject || "") + " " +
-                 (msg.body || "") + " ";
-    const lower = text.toLowerCase();
-    const arrWin = sectionWindow(lower, ARR_KW, DEP_KW);
-    const depWin = sectionWindow(lower, DEP_KW, ARR_KW);
-    const train = findTrain(lower);
-    // a bare platform is only kept when the text gives no arrival/departure context
-    const platform = (!arrWin && !depWin) ? findPlatform(lower) : undefined;
-    const delay = text.match(DELAY_RE);
-    const cancelled = findCancel(text);
-    const arrTime = arrWin ? findTime(arrWin) : undefined;
-    const depTime = depWin ? findTime(depWin) : undefined;
-    const arrPlat = arrWin ? findPlatform(arrWin) : undefined;
-    const depPlat = depWin ? findPlatform(depWin) : undefined;
-    if (!train && !arrTime && !depTime && !arrPlat && !depPlat &&
-        !platform && !delay && !cancelled) return; // nothing usable
+    // boot code runs on every start: nothing here may ever throw, so the
+    // parse is wrapped and the stored state simply stays as it was on error
+    try {
+      // a notification deleted on the phone must not touch the stored state
+      if (!msg || msg.t === "remove") return;
+      if (!msg.src || !SRC_RE.test(msg.src)) return;
+      // trailing sentinel: Espruino's indexOf matches a keyword at the very
+      // end of the string when only the first characters are available, so a
+      // keyword prefix as the last word would otherwise phantom-match
+      const text = (msg.title || "") + " " + (msg.subject || "") + " " +
+                   (msg.body || "") + " ";
+      const lower = text.toLowerCase();
+      const arrWin = sectionWindow(lower, ARR_KW, DEP_KW);
+      const depWin = sectionWindow(lower, DEP_KW, ARR_KW);
+      const train = findTrain(lower);
+      // a bare platform is only kept when the text gives no arrival/departure context
+      const platform = (!arrWin && !depWin) ? findPlatform(lower) : undefined;
+      const delay = text.match(DELAY_RE);
+      const cancelled = findCancel(text);
+      const arrTime = arrWin ? findTime(arrWin) : undefined;
+      const depTime = depWin ? findTime(depWin) : undefined;
+      const arrPlat = arrWin ? findPlatform(arrWin) : undefined;
+      const depPlat = depWin ? findPlatform(depWin) : undefined;
+      if (!train && !arrTime && !depTime && !arrPlat && !depPlat &&
+          !platform && !delay && !cancelled) return; // nothing usable
 
-    const storage = require("Storage");
-    let state = storage.readJSON(STATE_FILE, true) || {};
-    // a different train number means a new journey has started: start over
-    if (train && state.train &&
-        train.replace(/ /g, "") !== state.train.replace(/ /g, ""))
-      state = {};
-    if (train) state.train = train;
-    if (arrTime) state.arrTime = arrTime;
-    if (depTime) state.depTime = depTime;
-    if (arrPlat) state.arrPlat = arrPlat;
-    if (depPlat) state.depPlat = depPlat;
-    if (platform) state.platform = platform;
-    if (delay) state.delay = parseInt(delay[1], 10);
-    if (cancelled) state.cancelled = true;
-    const d = new Date();
-    state.clock = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
-    state.stamp = d.getTime();
-    storage.writeJSON(STATE_FILE, state);
+      const storage = require("Storage");
+      let state = storage.readJSON(STATE_FILE, true) || {};
+      // a different train number means a new journey has started: start over
+      if (train && state.train &&
+          train.replace(/ /g, "") !== state.train.replace(/ /g, ""))
+        state = {};
+      if (train) state.train = train;
+      if (arrTime) state.arrTime = arrTime;
+      if (depTime) state.depTime = depTime;
+      if (arrPlat) state.arrPlat = arrPlat;
+      if (depPlat) state.depPlat = depPlat;
+      if (platform) state.platform = platform;
+      if (delay) state.delay = parseInt(delay[1], 10);
+      if (cancelled) state.cancelled = true;
+      const d = new Date();
+      state.clock = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+      state.stamp = d.getTime();
+      storage.writeJSON(STATE_FILE, state);
+    } catch (e) {
+      // ignore: keep the previous state, never disturb the event loop
+    }
   });
 })();
