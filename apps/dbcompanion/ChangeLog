@@ -22,3 +22,11 @@ instead of colored text. A new journey only starts when a context-free
 notification names a train that belongs to neither stored leg. Keyword
 matching folds non-ASCII runs to markers, so umlauts match in any transport
 encoding (1-byte or 2-byte UTF-8).
+0.05: Two views: the overview stays as it was, and a second detail page shows
+the full information per leg plus the original text of the last notification
+("Letzte Meldung"), which boot.js now stores (truncated to 200 characters)
+even when nothing in the message could be parsed. Swipe left/right switches
+the views (page dots in the bottom right), up/down scrolls the details.
+Unknown delay bubbles and the inactive page dot are drawn as hollow circles:
+the screen is 3-bit color, so gray fills are dithered checkerboards on real
+hardware.

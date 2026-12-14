@@ -197,6 +197,15 @@
       // a notification deleted on the phone must not touch the stored state
       if (!msg || msg.t === "remove") return;
       if (!msg.src || !SRC_RE.test(msg.src)) return;
+      // original message text for the app's detail view: the parse below
+      // works on a simplified copy, but the detail view shows what the
+      // phone really sent (also when nothing in it could be parsed)
+      let raw = "";
+      if (msg.title) raw += msg.title + " ";
+      if (msg.subject) raw += msg.subject + " ";
+      if (msg.body) raw += msg.body;
+      raw = raw.trim();
+      const rawTxt = raw.length > 200 ? raw.slice(0, 200) + "..." : raw;
       // trailing sentinel: Espruino's indexOf matches a keyword at the very
       // end of the string when only the first characters are available, so a
       // keyword prefix as the last word would otherwise phantom-match.
@@ -239,7 +248,7 @@
       const genericTrain = (!arrWin && !depWin && trains.length) ? trains[0].train : undefined;
       if (!genericTrain && !arrTrainHit && !depTrainHit && !arrTime && !depTime &&
           !arrPlat && !depPlat && !platform && !genericDelay && !arrDelayHit &&
-          !depDelayHit && !cancelled && !arrCancelled && !depCancelled)
+          !depDelayHit && !cancelled && !arrCancelled && !depCancelled && !rawTxt)
         return; // nothing usable
 
       const storage = require("Storage");
@@ -268,6 +277,7 @@
       if (cancelled) state.cancelled = true;
       if (arrCancelled) state.arrCancelled = true;
       if (depCancelled) state.depCancelled = true;
+      if (rawTxt) state.raw = rawTxt;
       const d = new Date();
       state.clock = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
       state.stamp = d.getTime();

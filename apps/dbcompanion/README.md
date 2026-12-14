@@ -18,7 +18,12 @@ written by: [Spiegie](https://github.com/Spiegie)
   shown between them.
 - Each column has its own delay row with a traffic-light bubble: green means
   "pünktlich" (on time), yellow means "+N Min" delay, red means "FÄLLT AUS"
-  (cancelled), gray "--" means no delay is known for that leg.
+  (cancelled), a hollow circle means no delay is known for that leg.
+- The app has two views: the overview and a detail page. Swipe left for the
+  details, swipe right for the overview (the dots in the bottom right show
+  which page you are on). The detail page shows the full information per leg
+  plus the original text of the last notification, and scrolls with
+  up/down swipes.
 - "Stand" shows when the last update arrived. Updates older than 12 hours
   are marked "(alt)".
 - Deleting the notifications on the phone does not change the stored state.
@@ -49,6 +54,9 @@ written by: [Spiegie](https://github.com/Spiegie)
 - Keywords are matched case-insensitively after folding every non-ASCII
   character run to a marker, so umlauts work no matter whether they arrive
   as single bytes or as two-byte UTF-8.
+- The watch screen is 3-bit color: only the 8 palette colors exist as solid
+  fills, anything in between is dithered. The app therefore sticks to pure
+  palette colors and uses hollow circles instead of gray fills.
 - The boot file is designed to be unbrickable: at startup it only defines
   functions and registers one message handler (no I/O, so nothing can
   throw during boot), the handler itself is wrapped in try/catch, and the
