@@ -41,19 +41,7 @@ written by: [Spiegie](https://github.com/Spiegie)
 # Contribution
 
 This app currently only understands notifications from the German DB
-Navigator app - but it would be great as a companion for railway apps in
-other countries as well. If you would like to make that happen, fork the
-[BangleApps repository](https://github.com/espruino/BangleApps), extend the
-`dbcompanion` app and open a pull request.
-
-A good way to approach it:
-
-- Move the source filter ("DB Navigator" / "Deutsche Bahn") and the parsing
-  rules for train, platform, delay and cancellation into a settings page, so
-  the app can be configured for a country without changing the code.
-- Add the notification format of another railway app (e.g. ÖBB, SBB, SNCF)
-  as a second parser.
-
-Bug reports are welcome too: DB Navigator changes its notification texts
-from time to time, and a fresh example sentence helps to fix the parser
-quickly.
+Navigator app. A broader travel companion that works for railway and
+public transport apps in other countries, with configurable parsing
+rules, would be a natural follow-up - as a separate app rather than a
+fork of this one.
