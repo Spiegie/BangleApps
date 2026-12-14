@@ -1,0 +1,2 @@
+0.01: Initial version: parses DB Navigator notifications into a persistent
+journey state (train, platform, delay, cancellation) and displays it.

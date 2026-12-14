@@ -1,0 +1,22 @@
+{
+  "id": "dbcompanion",
+  "name": "DB Companion",
+  "shortName": "DB Comp",
+  "version": "0.01",
+  "description": "Shows the current Deutsche Bahn journey - train, platform and delay - parsed from DB Navigator notifications sent via Gadgetbridge. The state survives deletion of the notifications.",
+  "icon": "app.png",
+  "author": "Spiegie",
+  "tags": "tool,travel,railway,train,transport,gadgetbridge,messages",
+  "dependencies": { "messages": "module" },
+  "supports": ["BANGLEJS2"],
+  "readme": "README.md",
+  "screenshots": [{ "url": "screenshot.png" }],
+  "storage": [
+    { "name": "dbcompanion.app.js", "url": "app.js" },
+    { "name": "dbcompanion.boot.js", "url": "boot.js" },
+    { "name": "dbcompanion.img", "url": "app-icon.js", "evaluate": true }
+  ],
+  "data": [
+    { "name": "dbcompanion.json" }
+  ]
+}
