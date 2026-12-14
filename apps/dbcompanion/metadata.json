@@ -2,7 +2,7 @@
   "id": "dbcompanion",
   "name": "DB Companion",
   "shortName": "DB Comp",
-  "version": "0.03",
+  "version": "0.04",
   "description": "Shows the current Deutsche Bahn journey - train, platform and delay - parsed from DB Navigator notifications sent via Gadgetbridge. The state survives deletion of the notifications.",
   "icon": "app.png",
   "author": "Spiegie",

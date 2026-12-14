@@ -1,5 +1,5 @@
 // DB Companion: parse DB Navigator notifications (sent from the phone via
-// Gadgetbridge) into a persistent trip state, so platform and delay survive
+// Gadgetbridge) into a persistent journey state, so platform and delay survive
 // the lifecycle of the notification itself.
 //
 // Parsing is done with manual string scanning instead of regexes wherever
@@ -14,18 +14,32 @@
   const SRC_RE = /db\s*navigator|deutsche bahn/i;
   // "14:30" or "14.30" anywhere in a window (validated afterwards)
   const TIME_RE = /(\d+[:.]\d+)/;
-  // "+15 Min", "+5 Minuten"
-  const DELAY_RE = /\+(\d+)\s*min/i;
-  // arrival / departure keywords start a window; umlaut keywords are matched
-  // as strings, since lowercase() does not fold umlauts either
+  // arrival / departure keywords start a window. Umlauts are written with a
+  // "~" marker (see simplify): "f~hrt" matches "fährt" in any encoding,
+  // "faehrt" covers the transliteration.
   const ARR_KW = ["ankunft", "ankommt", "kommt"];
-  const DEP_KW = ["abfahrt", "fährt", "ab"];
+  const DEP_KW = ["abfahrt", "f~hrt", "faehrt", "ab"];
+  const CANCEL_KW = ["f~llt", "faellt", "ausgefallen", "ausfall"];
   const PLAT_KW = ["gleis", "bahnsteig", "steig"];
   const TRAIN_KW = ["ice", "ece", "ic", "ec", "en", "tgv", "rj", "nj", "ire", "re", "rb", "s"];
   const WINDOW = 60;
 
   const isDigit = (c) => c >= "0" && c <= "9";
   const isLetter = (c) => (c >= "a" && c <= "z") || (c >= "A" && c <= "Z");
+
+  // Collapse every run of non-ASCII bytes into a single "~" marker. Umlauts
+  // can arrive as one byte or as two byte UTF-8 depending on the transport
+  // path (file upload, console typing, Gadgetbridge), and keywords must match
+  // regardless. "~" never appears in German rail notification texts.
+  function simplify(s) {
+    let out = "";
+    let marked = false;
+    for (let i = 0; i < s.length; i++) {
+      if (s.charCodeAt(i) < 128) { out += s[i]; marked = false; }
+      else if (!marked) { out += "~"; marked = true; }
+    }
+    return out;
+  }
 
   // read a number at position i: ["12", endIndex] or null
   function readNumber(s, i) {
@@ -34,14 +48,15 @@
     return j > i ? [s.slice(i, j), j] : null;
   }
 
-  // first occurrence of any word, required to stand between non-letters.
-  // The loop is guaranteed to terminate even on a misbehaving indexOf():
-  // every iteration requires p >= from and then sets from = p + 1, so
-  // the scan position strictly increases and is bounded by the text length.
-  function findWord(s, words) {
+  // first occurrence of any word at/after from0, required to stand between
+  // non-letters. The loop is guaranteed to terminate even on a misbehaving
+  // indexOf(): every iteration requires p >= from and then sets from = p + 1,
+  // so the scan position strictly increases and is bounded by the text length.
+  function findWord(s, words, from0) {
     let best = null;
+    const startAt = from0 === undefined ? 0 : from0;
     for (let w = 0; w < words.length; w++) {
-      let from = 0;
+      let from = startAt;
       for (;;) {
         const p = s.indexOf(words[w], from);
         if (p < 0 || p < from) break;
@@ -103,7 +118,7 @@
       const hit = findWord(rest, [ends[k]]);
       if (hit && 1 + hit.index < end - start.index) end = start.index + 1 + hit.index;
     }
-    return s.slice(start.index, end);
+    return { text: s.slice(start.index, end), index: start.index };
   }
 
   function findTime(s) {
@@ -111,26 +126,68 @@
     return m ? normTime(m[1]) : undefined;
   }
 
-  // "ICE 502", "RE 4711", "S 6" -- train word plus number, uppercased
-  function findTrain(s) {
-    const kw = findWord(s, TRAIN_KW);
-    if (!kw) return;
-    let i = kw.index + kw.word.length;
-    while (i < s.length && s[i] === " ") i++;
-    const n = readNumber(s, i);
-    if (!n) return;
-    return kw.word.toUpperCase() + " " + n[0];
+  // all train mentions with their positions: "ICE 502", "RE 4711", "S 6"
+  function findTrains(s) {
+    const out = [];
+    let from = 0;
+    for (;;) {
+      const kw = findWord(s, TRAIN_KW, from);
+      if (!kw || kw.index < from) break;
+      let i = kw.index + kw.word.length;
+      while (i < s.length && s[i] === " ") i++;
+      const n = readNumber(s, i);
+      if (n) out.push({ index: kw.index, train: kw.word.toUpperCase() + " " + n[0] });
+      from = kw.index + kw.word.length;
+    }
+    return out;
   }
 
-  // "fällt ... aus" (checked as strings, case by case), "ausgefallen", "Ausfall"
-  function findCancel(text) {
-    const words = ["fällt", "Fällt", "FÄLLT"];
-    for (let w = 0; w < words.length; w++) {
-      const p = text.indexOf(words[w]);
-      if (p >= 0 && text.slice(p, p + 30).indexOf("aus") >= 0) return true;
+  // the train mention that belongs to a section: shortly before its keyword
+  // ("ICE 502: Ankunft ...") or inside its window ("Abfahrt ICE 123 ...")
+  function trainNear(trains, win) {
+    if (!win) return;
+    let best = null;
+    let bestDist = 41; // anything beyond 40 characters away does not belong
+    for (let t = 0; t < trains.length; t++) {
+      const tr = trains[t];
+      let dist;
+      if (tr.index <= win.index) dist = win.index - tr.index;
+      else if (tr.index < win.index + win.text.length) dist = tr.index - win.index;
+      else continue;
+      if (dist < bestDist) { best = tr; bestDist = dist; }
     }
-    return text.indexOf("ausgefallen") >= 0 || text.indexOf("Ausgefallen") >= 0 ||
-           text.indexOf("ausfall") >= 0 || text.indexOf("Ausfall") >= 0;
+    return best;
+  }
+
+  // all "+N Min" mentions with their positions
+  function findDelays(s) {
+    const out = [];
+    let from = 0;
+    for (;;) {
+      const p = s.indexOf("+", from);
+      if (p < 0 || p < from) break;
+      const n = readNumber(s, p + 1);
+      if (n) {
+        let i = n[1], k = 0;
+        while (i < s.length && k < 2 && s[i] === " ") { i++; k++; }
+        if (s.slice(i, i + 3).toLowerCase() === "min")
+          out.push({ index: p, value: parseInt(n[0], 10) });
+      }
+      from = p + 1;
+    }
+    return out;
+  }
+
+  // cancellation inside simplified text: "fällt/faellt ... aus" (the "aus"
+  // must follow nearby) or the standalone words "ausgefallen"/"ausfall"
+  function findCancel(s) {
+    for (let w = 0; w < 2; w++) {
+      const p = s.indexOf(CANCEL_KW[w]);
+      if (p >= 0 && s.slice(p, p + 30).indexOf("aus") >= 0) return true;
+    }
+    for (let w = 2; w < CANCEL_KW.length; w++)
+      if (s.indexOf(CANCEL_KW[w]) >= 0) return true;
+    return false;
   }
 
   Bangle.on("message", (type, msg) => {
@@ -142,38 +199,75 @@
       if (!msg.src || !SRC_RE.test(msg.src)) return;
       // trailing sentinel: Espruino's indexOf matches a keyword at the very
       // end of the string when only the first characters are available, so a
-      // keyword prefix as the last word would otherwise phantom-match
+      // keyword prefix as the last word would otherwise phantom-match.
+      // simplify() then makes the text encoding-agnostic for keyword matching.
       const text = (msg.title || "") + " " + (msg.subject || "") + " " +
                    (msg.body || "") + " ";
-      const lower = text.toLowerCase();
+      const lower = simplify(text.toLowerCase());
       const arrWin = sectionWindow(lower, ARR_KW, DEP_KW);
       const depWin = sectionWindow(lower, DEP_KW, ARR_KW);
-      const train = findTrain(lower);
+      const trains = findTrains(lower);
+      const arrTrainHit = trainNear(trains, arrWin);
+      const depTrainHit = trainNear(trains, depWin);
       // a bare platform is only kept when the text gives no arrival/departure context
       const platform = (!arrWin && !depWin) ? findPlatform(lower) : undefined;
-      const delay = text.match(DELAY_RE);
-      const cancelled = findCancel(text);
-      const arrTime = arrWin ? findTime(arrWin) : undefined;
-      const depTime = depWin ? findTime(depWin) : undefined;
-      const arrPlat = arrWin ? findPlatform(arrWin) : undefined;
-      const depPlat = depWin ? findPlatform(depWin) : undefined;
-      if (!train && !arrTime && !depTime && !arrPlat && !depPlat &&
-          !platform && !delay && !cancelled) return; // nothing usable
+      // delays: inside a window they belong to that leg, otherwise to the journey
+      let arrDelayHit, depDelayHit, genericDelay;
+      const delays = findDelays(lower);
+      for (let i = 0; i < delays.length; i++) {
+        const d = delays[i];
+        if (arrWin && d.index >= arrWin.index &&
+            d.index < arrWin.index + arrWin.text.length) {
+          if (arrDelayHit === undefined) arrDelayHit = d;
+        } else if (depWin && d.index >= depWin.index &&
+                   d.index < depWin.index + depWin.text.length) {
+          if (depDelayHit === undefined) depDelayHit = d;
+        } else if (genericDelay === undefined) genericDelay = d;
+      }
+      // a cancellation applies to the leg the notification is about
+      let arrCancelled = false, depCancelled = false, cancelled = false;
+      if (findCancel(lower)) {
+        if (arrWin && !depWin) arrCancelled = true;
+        else if (depWin && !arrWin) depCancelled = true;
+        else cancelled = true; // no context: the whole journey is gone
+      }
+      const arrTime = arrWin ? findTime(arrWin.text) : undefined;
+      const depTime = depWin ? findTime(depWin.text) : undefined;
+      const arrPlat = arrWin ? findPlatform(arrWin.text) : undefined;
+      const depPlat = depWin ? findPlatform(depWin.text) : undefined;
+      // first train without any section context anchors the journey
+      const genericTrain = (!arrWin && !depWin && trains.length) ? trains[0].train : undefined;
+      if (!genericTrain && !arrTrainHit && !depTrainHit && !arrTime && !depTime &&
+          !arrPlat && !depPlat && !platform && !genericDelay && !arrDelayHit &&
+          !depDelayHit && !cancelled && !arrCancelled && !depCancelled)
+        return; // nothing usable
 
       const storage = require("Storage");
       let state = storage.readJSON(STATE_FILE, true) || {};
-      // a different train number means a new journey has started: start over
-      if (train && state.train &&
-          train.replace(/ /g, "") !== state.train.replace(/ /g, ""))
-        state = {};
-      if (train) state.train = train;
+      // a context-free notification naming a train that belongs to neither
+      // leg starts a new journey; connection notifications only update a leg
+      if (genericTrain) {
+        const norm = (t) => t ? t.replace(/ /g, "") : "";
+        const storedArr = state.arrTrain || state.train;
+        const storedDep = state.depTrain || state.train;
+        if (storedArr && norm(genericTrain) !== norm(storedArr) &&
+            (!storedDep || norm(genericTrain) !== norm(storedDep)))
+          state = {};
+        state.train = genericTrain;
+      }
+      if (arrTrainHit) state.arrTrain = arrTrainHit.train;
+      if (depTrainHit) state.depTrain = depTrainHit.train;
       if (arrTime) state.arrTime = arrTime;
       if (depTime) state.depTime = depTime;
       if (arrPlat) state.arrPlat = arrPlat;
       if (depPlat) state.depPlat = depPlat;
       if (platform) state.platform = platform;
-      if (delay) state.delay = parseInt(delay[1], 10);
+      if (genericDelay) state.delay = genericDelay.value;
+      if (arrDelayHit) state.arrDelay = arrDelayHit.value;
+      if (depDelayHit) state.depDelay = depDelayHit.value;
       if (cancelled) state.cancelled = true;
+      if (arrCancelled) state.arrCancelled = true;
+      if (depCancelled) state.depCancelled = true;
       const d = new Date();
       state.clock = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
       state.stamp = d.getTime();

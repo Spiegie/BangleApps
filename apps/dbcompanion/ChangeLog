@@ -14,3 +14,11 @@ real boot (bootupdate regenerates .boot0): memory flat over a 20-message
 stress, malformed messages (null, numbers, 10KB bodies) produce no uncaught
 errors, and a deliberately crashing boot file leaves the watch usable and
 recoverable.
+0.04: Two-leg model: arrival and departure are tracked as separate legs, each
+with its own train number, delay and cancellation, so a transfer between
+different trains is displayed correctly. The delay rows show a traffic-light
+bubble (green pünktlich / yellow +N Min / red fällt aus / gray unknown)
+instead of colored text. A new journey only starts when a context-free
+notification names a train that belongs to neither stored leg. Keyword
+matching folds non-ASCII runs to markers, so umlauts match in any transport
+encoding (1-byte or 2-byte UTF-8).

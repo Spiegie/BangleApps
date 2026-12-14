@@ -8,21 +8,24 @@ written by: [Spiegie](https://github.com/Spiegie)
 # Usage
 
 - Notifications of the DB Navigator Android app are parsed on the watch and
-  the journey state is stored persistently: train (e.g. "ICE 502"),
-  arrival and departure times, platforms ("Gleis"), delay ("Verspätung")
-  and cancellation ("fällt aus").
+  the journey state is stored persistently. Arrival and departure are tracked
+  as separate legs, each with its own train number (e.g. "ICE 502"), time,
+  platform ("Gleis"), delay ("Verspätung") and cancellation ("fällt aus"),
+  so a transfer between two different trains is shown correctly.
 - The screen shows two columns: arrival ("Ankunft", time and platform) on
   the left, departure ("Abfahrt", time and platform) on the right. When
   both times are known, the computed transfer time ("Umstiegszeit") is
   shown between them.
-- The delay line below is green ("pünktlich") when the train is on time,
-  yellow ("Verspätung +N Min") when delayed, red "FÄLLT AUS" when it is
-  cancelled.
+- Each column has its own delay row with a traffic-light bubble: green means
+  "pünktlich" (on time), yellow means "+N Min" delay, red means "FÄLLT AUS"
+  (cancelled), gray "--" means no delay is known for that leg.
 - "Stand" shows when the last update arrived. Updates older than 12 hours
   are marked "(alt)".
 - Deleting the notifications on the phone does not change the stored state.
-- When a notification names a different train, the state starts over for
-  the new journey.
+- A new journey only starts when a notification without arrival or departure
+  context names a train that belongs to neither stored leg; connection
+  notifications only update their leg, and delay notices for a known train
+  never reset the state.
 
 # Setup
 
@@ -38,10 +41,14 @@ written by: [Spiegie](https://github.com/Spiegie)
   tracked; there is no initial state and no way to request updates from the
   watch. Parsing is heuristic and may break when DB Navigator changes its
   notification texts.
-- The parser avoids regular expressions: Espruino's regex engine supports
-  neither {m,n} quantifiers, ?, \b nor (?:...), and its indexOf() reports
-  matches at the end of a string when only the first characters of the
-  search word are available. Everything is scanned manually instead.
+- The parser uses only two simple regular expressions (source check and time
+  extraction); everything else is scanned manually. Espruino's regex engine
+  supports neither {m,n} quantifiers, ?, \b nor (?:...), and its indexOf()
+  reports matches at the end of a string when only the first characters of the
+  search word are available.
+- Keywords are matched case-insensitively after folding every non-ASCII
+  character run to a marker, so umlauts work no matter whether they arrive
+  as single bytes or as two-byte UTF-8.
 - The boot file is designed to be unbrickable: at startup it only defines
   functions and registers one message handler (no I/O, so nothing can
   throw during boot), the handler itself is wrapped in try/catch, and the
